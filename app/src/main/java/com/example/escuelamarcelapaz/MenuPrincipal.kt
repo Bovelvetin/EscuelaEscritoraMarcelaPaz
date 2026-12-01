@@ -4,11 +4,14 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -121,9 +124,90 @@ fun MenuPrincipal(
 
 @Composable
 fun PantallaBienvenida(nombre: String, correo: String, rol: Rol) {
+    var proximoFeriado by remember { mutableStateOf<Feriado?>(null) }
+    var cargando by remember { mutableStateOf(true) }
+    var errorConexion by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val feriados = RetrofitClient.api.obtenerProximosFeriados()
+            proximoFeriado = feriados.firstOrNull()
+        } catch (e: Exception) {
+            errorConexion = true
+        } finally {
+            cargando = false
+        }
+    }
+
     Column(modifier = Modifier.padding(16.dp)) {
         Text("¡Bienvenido/a, $nombre!", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
         Text("Rol activo: ${rol.etiqueta}", style = MaterialTheme.typography.bodyLarge)
+
+        Spacer(Modifier.height(24.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.DateRange,
+                        contentDescription = "Calendario",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Calendario de Atención Escolar",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                when {
+                    cargando -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Consultando próximos feriados...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    errorConexion || proximoFeriado == null -> {
+                        Text(
+                            text = "Soporte operativo en días hábiles habituales.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = "Próximo feriado nacional: ${proximoFeriado!!.localName} (${proximoFeriado!!.date}).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Los tickets ingresados durante días festivos serán gestionados a partir del siguiente día hábil.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
     }
 }
