@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun RegistroScreen(
-    onRegistrar: (nombre: String, correo: String, contrasena: String, rol: Rol) -> String?,
+    onRegistrar: (nombre: String, correo: String, contrasena: String, rol: Rol, onError: (String?) -> Unit) -> Unit,
     onVolver: () -> Unit
 ) {
     var nombre by rememberSaveable { mutableStateOf("") }
@@ -30,6 +30,7 @@ fun RegistroScreen(
     var confirmar by rememberSaveable { mutableStateOf("") }
     var rol by rememberSaveable { mutableStateOf(Rol.DOCENTE) }
     var mostrarContrasena by rememberSaveable { mutableStateOf(false) }
+    var cargando by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val transformacion = if (mostrarContrasena) VisualTransformation.None
@@ -92,7 +93,6 @@ fun RegistroScreen(
         )
         Spacer(Modifier.height(16.dp))
 
-        // Selección de rol en columna para evitar desbordes con 3 opciones
         Column(modifier = Modifier.fillMaxWidth()) {
             Text("Registrarme como:", style = MaterialTheme.typography.titleMedium)
             Rol.values().forEach { opcion ->
@@ -118,15 +118,25 @@ fun RegistroScreen(
 
         Spacer(Modifier.height(24.dp))
         Button(
+            enabled = !cargando,
             onClick = {
                 val correoValido = android.util.Patterns.EMAIL_ADDRESS
                     .matcher(correo.trim()).matches()
-                error = when {
+                val errLocal = when {
                     nombre.isBlank() -> "Ingresa tu nombre"
                     !correoValido -> "Ingresa un correo válido"
                     contrasena.length < 6 -> "La contraseña debe tener al menos 6 caracteres"
                     contrasena != confirmar -> "Las contraseñas no coinciden"
-                    else -> onRegistrar(nombre, correo, contrasena, rol)
+                    else -> null
+                }
+                if (errLocal != null) {
+                    error = errLocal
+                } else {
+                    cargando = true
+                    onRegistrar(nombre, correo, contrasena, rol) { errServidor ->
+                        cargando = false
+                        error = errServidor
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -135,7 +145,7 @@ fun RegistroScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
         ) {
-            Text("Crear cuenta")
+            Text(if (cargando) "Registrando..." else "Crear cuenta")
         }
 
         Spacer(Modifier.height(8.dp))

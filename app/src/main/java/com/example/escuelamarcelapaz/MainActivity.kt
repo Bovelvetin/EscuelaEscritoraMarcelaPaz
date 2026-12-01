@@ -13,14 +13,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import com.example.escuelamarcelapaz.ui.theme.EscuelaMarcelaPazTheme
 
 class MainActivity : ComponentActivity() {
@@ -34,11 +31,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             EscuelaMarcelaPazTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    var correoSesion by rememberSaveable { mutableStateOf<String?>(null) }
                     var enRegistro by rememberSaveable { mutableStateOf(false) }
                     var mensaje by rememberSaveable { mutableStateOf<String?>(null) }
 
-                    val usuario = correoSesion?.let { usuariosViewModel.buscar(it) }
+                    val usuario = usuariosViewModel.usuarioActual
 
                     val pantallaActual = when {
                         usuario != null -> "MENU"
@@ -61,32 +57,31 @@ class MainActivity : ComponentActivity() {
                                     correo = it.correo,
                                     rol = it.rol,
                                     solicitudesViewModel = solicitudesViewModel,
-                                    onCerrarSesion = { correoSesion = null }
+                                    onCerrarSesion = { usuariosViewModel.cerrarSesion() }
                                 )
                             }
 
                             "REGISTRO" -> RegistroScreen(
-                                onRegistrar = { nombre, correo, contrasena, rol ->
-                                    val error = usuariosViewModel.registrar(nombre, correo, contrasena, rol)
-                                    if (error == null) {
-                                        mensaje = "Cuenta creada. Ya puedes iniciar sesión."
-                                        enRegistro = false
+                                onRegistrar = { nombre, correo, contrasena, rol, onError ->
+                                    usuariosViewModel.registrar(nombre, correo, contrasena, rol) { err ->
+                                        if (err == null) {
+                                            mensaje = "Cuenta creada en BD. Ya puedes iniciar sesión."
+                                            enRegistro = false
+                                        }
+                                        onError(err)
                                     }
-                                    error
                                 },
                                 onVolver = { enRegistro = false }
                             )
 
                             else -> LoginScreen(
                                 mensaje = mensaje,
-                                onIniciarSesion = { correo, contrasena ->
-                                    val u = usuariosViewModel.iniciarSesion(correo, contrasena)
-                                    if (u == null) {
-                                        "Correo o contraseña incorrectos"
-                                    } else {
-                                        mensaje = null
-                                        correoSesion = u.correo
-                                        null
+                                onIniciarSesion = { correo, contrasena, onError ->
+                                    usuariosViewModel.iniciarSesion(correo, contrasena) { err ->
+                                        if (err == null) {
+                                            mensaje = null
+                                        }
+                                        onError(err)
                                     }
                                 },
                                 onIrARegistro = {
@@ -99,21 +94,5 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    EscuelaMarcelaPazTheme {
-        Greeting("Android")
     }
 }

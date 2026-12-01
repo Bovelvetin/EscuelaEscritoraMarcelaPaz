@@ -39,6 +39,8 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------
 // ESTADOS POSIBLES DE UN TICKET (gestionados por Interno)
@@ -81,30 +83,113 @@ data class Solicitud(
 class SolicitudesViewModel : ViewModel() {
     val solicitudes = mutableStateListOf<Solicitud>()
 
+    fun cargarDesdeServidor() {
+        viewModelScope.launch {
+            try {
+                val listaRemota = MicroserviciosClient.solicitudesApi.obtenerTodas()
+                solicitudes.clear()
+                solicitudes.addAll(
+                    listaRemota.map { dto ->
+                        Solicitud(
+                            numero = (dto.id ?: 0L).toInt(),
+                            asunto = dto.asunto,
+                            fotoUri = dto.fotoUri?.let { Uri.parse(it) },
+                            solicitante = dto.solicitante,
+                            fecha = dto.fecha,
+                            estado = try { EstadoSolicitud.valueOf(dto.estado) } catch (e: Exception) { EstadoSolicitud.ABIERTA },
+                            prioridad = try { PrioridadSolicitud.valueOf(dto.prioridad) } catch (e: Exception) { PrioridadSolicitud.SIN_ASIGNAR },
+                            respuesta = dto.respuesta
+                        )
+                    }.sortedByDescending { it.numero }
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
     fun crear(asunto: String, foto: Uri?, solicitante: String) {
-        val numero = (solicitudes.maxOfOrNull { it.numero } ?: 0) + 1
-        val fecha = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("es", "CL")).format(Date())
-        solicitudes.add(0, Solicitud(numero, asunto, foto, solicitante, fecha))
+        viewModelScope.launch {
+            try {
+                val fecha = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("es", "CL")).format(Date())
+                val dto = SolicitudDto(
+                    asunto = asunto,
+                    fotoUri = foto?.toString(),
+                    solicitante = solicitante,
+                    fecha = fecha
+                )
+                val resp = MicroserviciosClient.solicitudesApi.crear(dto)
+                if (resp.isSuccessful) {
+                    cargarDesdeServidor()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
     }
 
-    // Usado por el Interno para cambiar estado y respuesta
+    // Usado por el Interno para cambiar estado y respuesta (PUT)
     fun actualizar(numero: Int, estado: EstadoSolicitud, respuesta: String) {
-        val indice = solicitudes.indexOfFirst { it.numero == numero }
-        if (indice >= 0) {
-            solicitudes[indice] = solicitudes[indice].copy(estado = estado, respuesta = respuesta)
+        val actual = solicitudes.firstOrNull { it.numero == numero } ?: return
+        viewModelScope.launch {
+            try {
+                val dto = SolicitudDto(
+                    id = numero.toLong(),
+                    asunto = actual.asunto,
+                    fotoUri = actual.fotoUri?.toString(),
+                    solicitante = actual.solicitante,
+                    fecha = actual.fecha,
+                    estado = estado.name,
+                    prioridad = actual.prioridad.name,
+                    respuesta = respuesta
+                )
+                val resp = MicroserviciosClient.solicitudesApi.actualizar(numero.toLong(), dto)
+                if (resp.isSuccessful) {
+                    cargarDesdeServidor()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 
-    // Usado por el Administrador para clasificar la prioridad
+    // Usado por el Administrador para clasificar la prioridad (PUT)
     fun actualizarPrioridad(numero: Int, prioridad: PrioridadSolicitud) {
-        val indice = solicitudes.indexOfFirst { it.numero == numero }
-        if (indice >= 0) {
-            solicitudes[indice] = solicitudes[indice].copy(prioridad = prioridad)
+        val actual = solicitudes.firstOrNull { it.numero == numero } ?: return
+        viewModelScope.launch {
+            try {
+                val dto = SolicitudDto(
+                    id = numero.toLong(),
+                    asunto = actual.asunto,
+                    fotoUri = actual.fotoUri?.toString(),
+                    solicitante = actual.solicitante,
+                    fecha = actual.fecha,
+                    estado = actual.estado.name,
+                    prioridad = prioridad.name,
+                    respuesta = actual.respuesta
+                )
+                val resp = MicroserviciosClient.solicitudesApi.actualizar(numero.toLong(), dto)
+                if (resp.isSuccessful) {
+                    cargarDesdeServidor()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 
+    // Eliminar ticket en base de datos (DELETE)
     fun eliminar(numero: Int) {
-        solicitudes.removeAll { it.numero == numero }
+        viewModelScope.launch {
+            try {
+                val resp = MicroserviciosClient.solicitudesApi.eliminar(numero.toLong())
+                if (resp.isSuccessful) {
+                    cargarDesdeServidor()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
     }
 }
 
@@ -113,6 +198,9 @@ class SolicitudesViewModel : ViewModel() {
 // ---------------------------------------------------------------
 @Composable
 fun PantallaSolicitudes(correo: String, rol: Rol, viewModel: SolicitudesViewModel) {
+    LaunchedEffect(Unit) {
+        viewModel.cargarDesdeServidor()
+    }
     var creando by rememberSaveable { mutableStateOf(false) }
     var seleccionada by rememberSaveable { mutableStateOf<Int?>(null) }
 

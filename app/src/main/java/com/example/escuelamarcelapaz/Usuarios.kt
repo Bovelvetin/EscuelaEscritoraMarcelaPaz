@@ -1,7 +1,11 @@
 package com.example.escuelamarcelapaz
 
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 
 data class Usuario(
     val nombre: String,
@@ -11,26 +15,67 @@ data class Usuario(
 )
 
 class UsuariosViewModel : ViewModel() {
-    val usuarios = mutableStateListOf<Usuario>()
+    var usuarioActual by mutableStateOf<Usuario?>(null)
+        private set
 
-    // Tres cuentas de prueba para entrar sin registrarse
-    init {
-        usuarios.add(Usuario("Docente de prueba", "docente@escuela.cl", "123456", Rol.DOCENTE))
-        usuarios.add(Usuario("Interno de prueba", "interno@escuela.cl", "123456", Rol.INTERNO))
-        usuarios.add(Usuario("Administrador de prueba", "admin@escuela.cl", "123456", Rol.ADMINISTRADOR))
+    fun cerrarSesion() {
+        usuarioActual = null
     }
 
-    fun buscar(correo: String): Usuario? =
-        usuarios.firstOrNull { it.correo.equals(correo.trim(), ignoreCase = true) }
-
-    fun registrar(nombre: String, correo: String, contrasena: String, rol: Rol): String? {
-        if (buscar(correo) != null) return "Ya existe una cuenta con ese correo"
-        usuarios.add(Usuario(nombre.trim(), correo.trim().lowercase(), contrasena, rol))
-        return null
+    fun registrar(
+        nombre: String,
+        correo: String,
+        contrasena: String,
+        rol: Rol,
+        onResultado: (String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val dto = UsuarioDto(
+                    nombre = nombre.trim(),
+                    correo = correo.trim().lowercase(),
+                    contrasena = contrasena,
+                    rol = rol.name
+                )
+                val respuesta = MicroserviciosClient.usuariosApi.registrar(dto)
+                if (respuesta.isSuccessful) {
+                    onResultado(null)
+                } else if (respuesta.code() == 409) {
+                    onResultado("Ya existe una cuenta con ese correo")
+                } else {
+                    onResultado("Error al registrar usuario (${respuesta.code()})")
+                }
+            } catch (e: Exception) {
+                onResultado("Sin conexión con el servidor de usuarios (puerto 8081)")
+            }
+        }
     }
 
-    fun iniciarSesion(correo: String, contrasena: String): Usuario? {
-        val usuario = buscar(correo)
-        return if (usuario != null && usuario.contrasena == contrasena) usuario else null
+    fun iniciarSesion(
+        correo: String,
+        contrasena: String,
+        onResultado: (String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val respuesta = MicroserviciosClient.usuariosApi.login(
+                    LoginDto(correo.trim().lowercase(), contrasena)
+                )
+                if (respuesta.isSuccessful && respuesta.body() != null) {
+                    val body = respuesta.body()!!
+                    val rolEnum = try {
+                        Rol.valueOf(body.rol)
+                    } catch (e: Exception) {
+                        Rol.DOCENTE
+                    }
+                    usuarioActual = Usuario(body.nombre, body.correo, "", rolEnum)
+                    onResultado(null)
+                } else {
+                    onResultado("Correo o contraseña incorrectos")
+                }
+            } catch (e: Exception) {
+                onResultado("Sin conexión con el servidor de usuarios (puerto 8081)")
+            }
+        }
     }
 }

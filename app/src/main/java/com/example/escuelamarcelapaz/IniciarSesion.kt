@@ -19,25 +19,22 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-// Roles disponibles. "etiqueta" es el texto que se muestra al usuario.
 enum class Rol(val etiqueta: String) {
     DOCENTE("Docente"),
     INTERNO("Interno"),
     ADMINISTRADOR("Administrador")
 }
 
-// ---------------------------------------------------------------
-// LOGIN
-// ---------------------------------------------------------------
 @Composable
 fun LoginScreen(
     mensaje: String?,
-    onIniciarSesion: (correo: String, contrasena: String) -> String?,
+    onIniciarSesion: (correo: String, contrasena: String, onError: (String?) -> Unit) -> Unit,
     onIrARegistro: () -> Unit
 ) {
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
     var mostrarContrasena by rememberSaveable { mutableStateOf(false) }
+    var cargando by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
@@ -105,11 +102,16 @@ fun LoginScreen(
 
         Spacer(Modifier.height(24.dp))
         Button(
+            enabled = !cargando,
             onClick = {
                 if (correo.isBlank() || contrasena.isBlank()) {
                     error = "Ingresa tu correo y contraseña"
                 } else {
-                    error = onIniciarSesion(correo.trim(), contrasena)
+                    cargando = true
+                    onIniciarSesion(correo.trim(), contrasena) { err ->
+                        cargando = false
+                        error = err
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -118,7 +120,7 @@ fun LoginScreen(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
         ) {
-            Text("Iniciar sesión")
+            Text(if (cargando) "Conectando..." else "Iniciar sesión")
         }
 
         Spacer(Modifier.height(8.dp))
