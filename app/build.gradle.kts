@@ -11,6 +11,15 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("escuela_keystore.jks")
+            storePassword = "escuela2026"
+            keyAlias = "escuela_key"
+            keyPassword = "escuela2026"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.example.escuelamarcelapaz"
         minSdk = 28
@@ -20,12 +29,14 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {
