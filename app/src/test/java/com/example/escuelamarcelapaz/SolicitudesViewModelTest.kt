@@ -1,5 +1,6 @@
 package com.example.escuelamarcelapaz
 
+import android.content.Context
 import io.mockk.*
 import org.junit.After
 import org.junit.Assert.*
@@ -32,8 +33,8 @@ class SolicitudesViewModelTest {
     @Test
     fun `cargarDesdeServidor mapea DTOs y ordena descendente por numero`() {
         val remotos = listOf(
-            SolicitudDto(1L, "Proyector dañado", null, "doc@escuela.cl", "01-12-2026", "ABIERTA", "ALTA", ""),
-            SolicitudDto(5L, "Sin internet sala 3", null, "doc@escuela.cl", "01-12-2026", "RESUELTA", "CRITICA", "Listo")
+            SolicitudDto(1L, "Proyector dañado", "Baño", null, "doc@escuela.cl", "01-12-2026", "ABIERTA", "ALTA", ""),
+            SolicitudDto(5L, "Sin internet sala 3", "Baño", null, "doc@escuela.cl", "01-12-2026", "RESUELTA", "CRITICA", "Listo")
         )
         coEvery { apiMock.obtenerTodas() } returns remotos
 
@@ -50,7 +51,7 @@ class SolicitudesViewModelTest {
     @Test
     fun `cargarDesdeServidor usa valores por defecto ante enums desconocidos`() {
         val remotos = listOf(
-            SolicitudDto(10L, "Asunto", null, "doc@escuela.cl", "01-12-2026", "DESCONOCIDO", "INVALIDA", "")
+            SolicitudDto(10L, "Asunto", "Sector", null, "doc@escuela.cl", "01-12-2026", "DESCONOCIDO", "INVALIDA", "")
         )
         coEvery { apiMock.obtenerTodas() } returns remotos
 
@@ -62,11 +63,12 @@ class SolicitudesViewModelTest {
 
     @Test
     fun `crear envia POST y recarga lista desde servidor`() {
-        val creada = SolicitudDto(3L, "Falla impresora", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "SIN_ASIGNAR", "")
+        val contextMock = mockk<Context>(relaxed = true)
+        val creada = SolicitudDto(3L, "Falla impresora", "Salones", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "SIN_ASIGNAR", "")
         coEvery { apiMock.crear(any()) } returns Response.success(creada)
         coEvery { apiMock.obtenerTodas() } returns listOf(creada)
 
-        viewModel.crear("Falla impresora", null, "ana@escuela.cl")
+        viewModel.crear(contextMock, "Falla impresora", "Salones", null, "ana@escuela.cl")
 
         assertEquals(1, viewModel.solicitudes.size)
         assertEquals("Falla impresora", viewModel.solicitudes[0].asunto)
@@ -76,7 +78,7 @@ class SolicitudesViewModelTest {
 
     @Test
     fun `actualizar modifica estado y respuesta via PUT y recarga`() {
-        val inicial = SolicitudDto(7L, "PC no enciende", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "MEDIA", "")
+        val inicial = SolicitudDto(7L, "PC no enciende", "Salones", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "MEDIA", "")
         val actualizada = inicial.copy(estado = "RESUELTA", respuesta = "Fuente cambiada")
 
         coEvery { apiMock.obtenerTodas() } returnsMany listOf(listOf(inicial), listOf(actualizada))
@@ -104,7 +106,7 @@ class SolicitudesViewModelTest {
 
     @Test
     fun `actualizarPrioridad clasifica prioridad via PUT y recarga`() {
-        val inicial = SolicitudDto(4L, "Gotera en techo", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "SIN_ASIGNAR", "")
+        val inicial = SolicitudDto(4L, "Gotera en techo", "Baño", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "SIN_ASIGNAR", "")
         val clasificada = inicial.copy(prioridad = "CRITICA")
 
         coEvery { apiMock.obtenerTodas() } returnsMany listOf(listOf(inicial), listOf(clasificada))
@@ -121,7 +123,7 @@ class SolicitudesViewModelTest {
 
     @Test
     fun `eliminar envia DELETE y actualiza lista`() {
-        val ticket = SolicitudDto(8L, "Borrador", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "SIN_ASIGNAR", "")
+        val ticket = SolicitudDto(8L, "Borrador", "Salones", null, "ana@escuela.cl", "01-12-2026", "ABIERTA", "SIN_ASIGNAR", "")
         coEvery { apiMock.obtenerTodas() } returnsMany listOf(listOf(ticket), emptyList())
         coEvery { apiMock.eliminar(8L) } returns Response.success(Unit)
 

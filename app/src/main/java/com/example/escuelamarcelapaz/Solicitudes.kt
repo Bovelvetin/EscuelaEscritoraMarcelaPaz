@@ -44,6 +44,13 @@ import kotlinx.coroutines.launch
 import android.content.Context
 import androidx.core.content.FileProvider
 import java.io.File
+import android.graphics.Bitmap
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------
 // ESTADOS POSIBLES DE UN TICKET (gestionados por Interno)
@@ -113,14 +120,17 @@ class SolicitudesViewModel : ViewModel() {
         }
     }
 
-    fun crear(asunto: String, sector: String, foto: Uri?, solicitante: String) {
+    fun crear(context: Context, asunto: String, sector: String, foto: Uri?, solicitante: String) {
         viewModelScope.launch {
             try {
+                val imagenBase64 = withContext(Dispatchers.IO) {
+                    foto?.let { uriABase64Comprimido(context, it) }
+                }
                 val fecha = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("es", "CL")).format(Date())
                 val dto = SolicitudDto(
                     asunto = asunto,
                     sector = sector,
-                    fotoUri = foto?.toString(),
+                    fotoUri = imagenBase64,
                     solicitante = solicitante,
                     fecha = fecha
                 )
@@ -232,6 +242,8 @@ fun PantallaSolicitudes(correo: String, rol: Rol, viewModel: SolicitudesViewMode
         else -> "BANDEJA"
     }
 
+    val context = LocalContext.current
+
     AnimatedContent(
         targetState = vistaActual,
         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -241,7 +253,7 @@ fun PantallaSolicitudes(correo: String, rol: Rol, viewModel: SolicitudesViewMode
             vista == "CREAR" -> FormularioSolicitud(
                 onCancelar = { creando = false },
                 onEnviar = { asunto, sector, foto ->
-                    viewModel.crear(asunto, sector, foto, correo)
+                    viewModel.crear(context, asunto, sector, foto, correo)
                     creando = false
                 }
             )
@@ -830,33 +842,72 @@ private fun crearUriTemporalCamara(context: Context): Uri {
 // IMAGEN DESDE UN URI
 // ---------------------------------------------------------------
 @Composable
-private fun ImagenDesdeUri(uri: Uri, modifier: Modifier = Modifier) {
+private fun ImagenDesdeUri(
+    uri: Uri,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
+    val textoUri = uri.toString()
 
-    val imagen by produceState<ImageBitmap?>(initialValue = null, key1 = uri) {
+    val imageBitmapState = produceState<ImageBitmap?>(initialValue = null, key1 = textoUri) {
         value = withContext(Dispatchers.IO) {
             try {
-                val opciones = BitmapFactory.Options().apply { inSampleSize = 4 }
-                context.contentResolver.openInputStream(uri)?.use { flujo ->
-                    BitmapFactory.decodeStream(flujo, null, opciones)
-                }?.asImageBitmap()
+                if (textoUri.startsWith("data:image")) {
+                    val base64Puro = textoUri.substringAfter("base64,")
+                    val bytes = Base64.decode(base64Puro, Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }
             } catch (e: Exception) {
+                e.printStackTrace()
                 null
             }
         }
     }
 
-    val bitmap = imagen
-    if (bitmap != null) {
+    imageBitmapState.value?.let { bitmap ->
         Image(
             bitmap = bitmap,
-            contentDescription = "Foto adjunta",
-            modifier = modifier,
-            contentScale = ContentScale.Crop
+            contentDescription = "Foto de la solicitud",
+            contentScale = ContentScale.Crop,
+            modifier = modifier
         )
-    } else {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Text("Cargando foto...")
+    }
+}
+
+private fun uriABase64Comprimido(context: Context, uri: Uri): String? {
+    return try {
+        val stream = context.contentResolver.openInputStream(uri) ?: return null
+        val bitmapOriginal = stream.use { BitmapFactory.decodeStream(it) } ?: return null
+
+        val maxLado = 800
+        val ancho = bitmapOriginal.width
+        val alto = bitmapOriginal.height
+        val bitmapFinal = if (ancho > maxLado || alto > maxLado) {
+            val escala = maxLado.toFloat() / maxOf(ancho, alto)
+            Bitmap.createScaledBitmap(
+                bitmapOriginal,
+                (ancho * escala).toInt(),
+                (alto * escala).toInt(),
+                true
+            )
+        } else {
+            bitmapOriginal
         }
+
+        val salida = ByteArrayOutputStream()
+        bitmapFinal.compress(Bitmap.CompressFormat.JPEG, 70, salida)
+        val bytes = salida.toByteArray()
+
+        if (bitmapFinal != bitmapOriginal) bitmapFinal.recycle()
+        bitmapOriginal.recycle()
+
+        "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
     }
 }
