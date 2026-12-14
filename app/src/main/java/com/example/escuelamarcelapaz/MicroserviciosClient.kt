@@ -5,6 +5,8 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 // DTOs para Usuarios (Puerto 8081)
 data class UsuarioDto(
@@ -55,9 +57,17 @@ interface SolicitudesApiService {
 }
 
 object MicroserviciosClient {
-    // 10.0.2.2 apunta al localhost de tu PC desde el emulador de Android
-    private const val URL_USUARIOS = "http://192.168.18.104:8081/"
-    private const val URL_SOLICITUDES = "http://192.168.18.104:8082/"
+    // Se reemplazó la base de datos local por Render.
+    private const val URL_RENDER = "https://escuela-marcela-paz-api.onrender.com/"
+
+    private const val URL_USUARIOS = URL_RENDER
+    private const val URL_SOLICITUDES = URL_RENDER
+
+    private val okHttpClient = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
 
     val usuariosApi: UsuariosApiService by lazy {
         Retrofit.Builder()

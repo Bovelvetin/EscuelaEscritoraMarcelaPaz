@@ -41,6 +41,9 @@ import java.util.Date
 import java.util.Locale
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import android.content.Context
+import androidx.core.content.FileProvider
+import java.io.File
 
 // ---------------------------------------------------------------
 // ESTADOS POSIBLES DE UN TICKET (gestionados por Interno)
@@ -602,14 +605,24 @@ private fun FormularioSolicitud(
     onCancelar: () -> Unit,
     onEnviar: (asunto: String, foto: Uri?) -> Unit
 ) {
+    val context = LocalContext.current
     var asunto by rememberSaveable { mutableStateOf("") }
     var foto by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var uriTemporalCamara by rememberSaveable { mutableStateOf<Uri?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val selectorFoto = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) foto = uri
+    }
+
+    val lanzadorCamara = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { exito ->
+        if (exito && uriTemporalCamara != null) {
+            foto = uriTemporalCamara
+        }
     }
 
     Column(
@@ -635,15 +648,32 @@ private fun FormularioSolicitud(
 
         Text("Foto (opcional)", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = {
-                selectorFoto.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
-            },
-            modifier = Modifier.fillMaxWidth()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(if (foto == null) "Adjuntar foto" else "Cambiar foto")
+            OutlinedButton(
+                onClick = {
+                    selectorFoto.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Galería")
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val nuevaUri = crearUriTemporalCamara(context)
+                    uriTemporalCamara = nuevaUri
+                    lanzadorCamara.launch(nuevaUri)
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Tomar foto")
+            }
         }
 
         AnimatedVisibility(
@@ -702,6 +732,15 @@ private fun FormularioSolicitud(
             }
         }
     }
+}
+
+private fun crearUriTemporalCamara(context: Context): Uri {
+    val archivoTemporal = File.createTempFile("ticket_", ".jpg", context.cacheDir)
+    return FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        archivoTemporal
+    )
 }
 
 // ---------------------------------------------------------------
