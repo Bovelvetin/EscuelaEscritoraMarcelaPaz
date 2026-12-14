@@ -72,6 +72,7 @@ enum class PrioridadSolicitud(val etiqueta: String, val nivelOrden: Int) {
 data class Solicitud(
     val numero: Int,
     val asunto: String,
+    val sector: String = "",
     val fotoUri: Uri?,
     val solicitante: String,
     val fecha: String,
@@ -96,6 +97,7 @@ class SolicitudesViewModel : ViewModel() {
                         Solicitud(
                             numero = (dto.id ?: 0L).toInt(),
                             asunto = dto.asunto,
+                            sector = dto.sector,
                             fotoUri = dto.fotoUri?.let { Uri.parse(it) },
                             solicitante = dto.solicitante,
                             fecha = dto.fecha,
@@ -111,12 +113,13 @@ class SolicitudesViewModel : ViewModel() {
         }
     }
 
-    fun crear(asunto: String, foto: Uri?, solicitante: String) {
+    fun crear(asunto: String, sector: String, foto: Uri?, solicitante: String) {
         viewModelScope.launch {
             try {
                 val fecha = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale("es", "CL")).format(Date())
                 val dto = SolicitudDto(
                     asunto = asunto,
+                    sector = sector,
                     fotoUri = foto?.toString(),
                     solicitante = solicitante,
                     fecha = fecha
@@ -139,6 +142,7 @@ class SolicitudesViewModel : ViewModel() {
                 val dto = SolicitudDto(
                     id = numero.toLong(),
                     asunto = actual.asunto,
+                    sector = actual.sector,
                     fotoUri = actual.fotoUri?.toString(),
                     solicitante = actual.solicitante,
                     fecha = actual.fecha,
@@ -164,6 +168,7 @@ class SolicitudesViewModel : ViewModel() {
                 val dto = SolicitudDto(
                     id = numero.toLong(),
                     asunto = actual.asunto,
+                    sector = actual.sector,
                     fotoUri = actual.fotoUri?.toString(),
                     solicitante = actual.solicitante,
                     fecha = actual.fecha,
@@ -235,8 +240,8 @@ fun PantallaSolicitudes(correo: String, rol: Rol, viewModel: SolicitudesViewMode
         when {
             vista == "CREAR" -> FormularioSolicitud(
                 onCancelar = { creando = false },
-                onEnviar = { asunto, foto ->
-                    viewModel.crear(asunto, foto, correo)
+                onEnviar = { asunto, sector, foto ->
+                    viewModel.crear(asunto, sector, foto, correo)
                     creando = false
                 }
             )
@@ -391,6 +396,14 @@ private fun TarjetaSolicitud(
                 "${solicitud.fecha} · ${solicitud.solicitante}",
                 style = MaterialTheme.typography.bodySmall
             )
+            if (solicitud.sector.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Sector: ${solicitud.sector}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
 
             solicitud.fotoUri?.let { uri ->
                 Spacer(Modifier.height(8.dp))
@@ -467,6 +480,14 @@ private fun ClasificarPrioridadSolicitud(
             style = MaterialTheme.typography.labelLarge,
             color = colorEstado(solicitud.estado)
         )
+        if (solicitud.sector.isNotBlank()) {
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "Sector: ${solicitud.sector}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary
+        )
+    }
 
         solicitud.fotoUri?.let { uri ->
             Spacer(Modifier.height(8.dp))
@@ -549,6 +570,14 @@ private fun GestionSolicitud(
             "${solicitud.fecha} · ${solicitud.solicitante}",
             style = MaterialTheme.typography.bodySmall
         )
+        if (solicitud.sector.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Sector: ${solicitud.sector}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
         solicitud.fotoUri?.let { uri ->
             Spacer(Modifier.height(8.dp))
             ImagenDesdeUri(
@@ -603,10 +632,14 @@ private fun GestionSolicitud(
 @Composable
 private fun FormularioSolicitud(
     onCancelar: () -> Unit,
-    onEnviar: (asunto: String, foto: Uri?) -> Unit
+    onEnviar: (asunto: String, sector: String, foto: Uri?) -> Unit
 ) {
     val context = LocalContext.current
+    val opcionesSector = listOf("Baño", "Salones", "Otro...")
+
     var asunto by rememberSaveable { mutableStateOf("") }
+    var sectorSeleccionado by rememberSaveable { mutableStateOf(opcionesSector.first()) }
+    var sectorOtro by rememberSaveable { mutableStateOf("") }
     var foto by rememberSaveable { mutableStateOf<Uri?>(null) }
     var uriTemporalCamara by rememberSaveable { mutableStateOf<Uri?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -644,6 +677,45 @@ private fun FormularioSolicitud(
             supportingText = { Text("${asunto.length}/100") },
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(16.dp))
+
+        Text("Sector", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+
+        opcionesSector.forEach { opcion ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = sectorSeleccionado == opcion,
+                    onClick = {
+                        sectorSeleccionado = opcion
+                        error = null
+                    }
+                )
+                Text(opcion)
+            }
+        }
+
+        AnimatedVisibility(
+            visible = sectorSeleccionado == "Otro...",
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = sectorOtro,
+                    onValueChange = {
+                        if (it.length <= 60) sectorOtro = it
+                        error = null
+                    },
+                    label = { Text("Especifica el sector") },
+                    supportingText = { Text("${sectorOtro.length}/60") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         Spacer(Modifier.height(16.dp))
 
         Text("Foto (opcional)", style = MaterialTheme.typography.titleMedium)
@@ -716,10 +788,21 @@ private fun FormularioSolicitud(
             }
             Button(
                 onClick = {
-                    if (asunto.isBlank()) {
-                        error = "Escribe el asunto de la solicitud"
-                    } else {
-                        onEnviar(asunto.trim(), foto)
+                    when {
+                        asunto.isBlank() -> {
+                            error = "Escribe el asunto de la solicitud"
+                        }
+                        sectorSeleccionado == "Otro..." && sectorOtro.isBlank() -> {
+                            error = "Especifica el sector de la solicitud"
+                        }
+                        else -> {
+                            val sectorFinal = if (sectorSeleccionado == "Otro...") {
+                                sectorOtro.trim()
+                            } else {
+                                sectorSeleccionado
+                            }
+                            onEnviar(asunto.trim(), sectorFinal, foto)
+                        }
                     }
                 },
                 modifier = Modifier.weight(1f),

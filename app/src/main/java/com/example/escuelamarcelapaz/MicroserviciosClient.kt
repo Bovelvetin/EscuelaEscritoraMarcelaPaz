@@ -26,6 +26,7 @@ data class LoginDto(
 data class SolicitudDto(
     val id: Long? = null,
     val asunto: String,
+    val sector: String = "",
     val fotoUri: String? = null,
     val solicitante: String,
     val fecha: String,
